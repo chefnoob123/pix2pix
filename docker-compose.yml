@@ -1,0 +1,117 @@
+version: "3.9"
+
+# ═══════════════════════════════════════════════════════════════════════════
+#  Pix2Pix Conditional GAN – Docker Compose
+#  
+#  Services:
+#    trainer  – Runs the training loop (exits when done)
+#    web      – Flask demo server (port 5000)
+#
+#  Volumes:
+#    ./data    → /data/maps   : Dataset (must be placed here before running)
+#    ./outputs → /outputs     : Checkpoints, samples, logs (shared)
+#
+#  Usage:
+#    1. Place the pix2pix-maps dataset in ./data/maps/
+#       (subdirs: train/, val/, test/ each containing .jpg pairs)
+#
+#    2. Train:
+#         docker compose run --rm trainer
+#
+#    3. Start web demo:
+#         docker compose up web
+#         Open http://localhost:5000
+#
+#    4. Evaluate:
+#         docker compose run --rm trainer python src/evaluate.py \
+#           --checkpoint /outputs/generator_final.pth
+# ═══════════════════════════════════════════════════════════════════════════
+
+services:
+
+  # ── Training service ─────────────────────────────────────────────────────
+  trainer:
+    build:
+      context: .
+      dockerfile: Dockerfile.train
+    image: pix2pix-trainer
+    container_name: pix2pix_trainer
+    volumes:
+      - ./data:/data
+      - ./outputs:/outputs
+    environment:
+      - CUDA_VISIBLE_DEVICES=0
+    # GPU support – remove 'profiles' below if you don't have an NVIDIA GPU
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    command: >
+      python src/train.py
+        --data_root /data/maps
+        --output_dir /outputs
+        --n_epochs 30
+        --n_epochs_decay 20
+        --batch_size 4
+        --lr 2e-4
+        --lambda_l1 100
+        --img_size 256
+        --save_every 5
+        --log_every 20
+        --num_val_samples 4
+
+  # ── Web demo service ──────────────────────────────────────────────────────
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile.web
+    image: pix2pix-web
+    container_name: pix2pix_web
+    ports:
+      - "5000:5000"
+    volumes:
+      - ./outputs:/outputs
+    environment:
+      - MODEL_PATH=/outputs/generator_final.pth
+    # GPU support – remove 'profiles' below if you don't have an NVIDIA GPU
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:5000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+
+  # ── Evaluation service (run manually) ────────────────────────────────────
+  evaluate:
+    build:
+      context: .
+      dockerfile: Dockerfile.train
+    image: pix2pix-trainer
+    container_name: pix2pix_eval
+    volumes:
+      - ./data:/data
+      - ./outputs:/outputs
+    profiles:
+      - eval
+    command: >
+      python src/evaluate.py
+        --data_root /data/maps
+        --checkpoint /outputs/generator_final.pth
+        --output_dir /outputs
+        --split val
+        --save_n 20
+
+volumes:
+  outputs:
+    driver: local

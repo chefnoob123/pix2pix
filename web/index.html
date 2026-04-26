@@ -1,0 +1,544 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Pix2Pix cGAN · Map↔Satellite Demo</title>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Syne:wght@400;700;800&display=swap" rel="stylesheet"/>
+  <style>
+    :root {
+      --bg:      #0a0a0f;
+      --surface: #13131e;
+      --card:    #1a1a28;
+      --border:  #2a2a40;
+      --accent:  #6c63ff;
+      --accent2: #ff6584;
+      --green:   #43e97b;
+      --text:    #e8e8f0;
+      --muted:   #8888aa;
+      --mono:    'Space Mono', monospace;
+      --sans:    'Syne', sans-serif;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* ── Grid bg ── */
+    body::before {
+      content: '';
+      position: fixed; inset: 0; pointer-events: none; z-index: 0;
+      background-image:
+        linear-gradient(var(--border) 1px, transparent 1px),
+        linear-gradient(90deg, var(--border) 1px, transparent 1px);
+      background-size: 40px 40px;
+      opacity: 0.35;
+    }
+
+    /* ── Header ── */
+    header {
+      position: relative; z-index: 10;
+      padding: 2rem 3rem 1.5rem;
+      border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; gap: 1.5rem;
+      background: linear-gradient(180deg, rgba(108,99,255,0.08) 0%, transparent 100%);
+    }
+    .logo-badge {
+      background: var(--accent);
+      color: #fff; font-family: var(--mono);
+      font-size: 0.7rem; font-weight: 700;
+      padding: 0.3rem 0.6rem; border-radius: 4px;
+      letter-spacing: 0.08em; white-space: nowrap;
+    }
+    header h1 {
+      font-size: 1.6rem; font-weight: 800;
+      background: linear-gradient(135deg, #fff 40%, var(--accent));
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    }
+    header p {
+      font-family: var(--mono); font-size: 0.75rem;
+      color: var(--muted); margin-top: 0.25rem;
+    }
+    .status-dot {
+      width: 8px; height: 8px; border-radius: 50%;
+      background: var(--green); margin-left: auto;
+      box-shadow: 0 0 8px var(--green);
+      animation: pulse 2s infinite;
+    }
+    @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.4} }
+
+    /* ── Main layout ── */
+    main {
+      position: relative; z-index: 5;
+      max-width: 1200px; margin: 0 auto;
+      padding: 2.5rem 2rem;
+    }
+
+    /* ── Section labels ── */
+    .section-label {
+      font-family: var(--mono); font-size: 0.65rem;
+      letter-spacing: 0.15em; color: var(--accent);
+      text-transform: uppercase; margin-bottom: 1rem;
+    }
+
+    /* ── Upload zone ── */
+    .upload-zone {
+      border: 2px dashed var(--border);
+      border-radius: 12px;
+      padding: 3rem 2rem;
+      text-align: center; cursor: pointer;
+      transition: all 0.2s;
+      background: var(--surface);
+      position: relative; overflow: hidden;
+    }
+    .upload-zone:hover, .upload-zone.drag-over {
+      border-color: var(--accent);
+      background: rgba(108,99,255,0.06);
+    }
+    .upload-zone input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+    .upload-icon { font-size: 2.5rem; margin-bottom: 0.75rem; }
+    .upload-zone h3 { font-size: 1.1rem; font-weight: 700; margin-bottom: 0.4rem; }
+    .upload-zone p { color: var(--muted); font-family: var(--mono); font-size: 0.75rem; }
+
+    /* ── Workflow grid ── */
+    .workflow-grid {
+      display: grid;
+      grid-template-columns: 1fr auto 1fr auto 1fr;
+      gap: 1rem; align-items: center;
+      margin: 2rem 0;
+    }
+    .arrow {
+      color: var(--accent); font-size: 1.5rem;
+      text-align: center; opacity: 0.7;
+    }
+    .img-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px; overflow: hidden;
+      aspect-ratio: 1;
+      display: flex; align-items: center; justify-content: center;
+      position: relative;
+    }
+    .img-card img {
+      width: 100%; height: 100%; object-fit: contain;
+    }
+    .img-card .placeholder {
+      color: var(--muted); font-family: var(--mono);
+      font-size: 0.7rem; text-align: center; padding: 1rem;
+    }
+    .img-card .card-label {
+      position: absolute; top: 8px; left: 8px;
+      background: rgba(0,0,0,0.7); color: var(--muted);
+      font-family: var(--mono); font-size: 0.6rem;
+      padding: 0.2rem 0.5rem; border-radius: 4px;
+      letter-spacing: 0.05em;
+    }
+
+    /* ── Buttons ── */
+    .btn-row { display: flex; gap: 1rem; margin: 1.5rem 0; }
+    .btn {
+      padding: 0.75rem 2rem; border: none; border-radius: 8px;
+      font-family: var(--mono); font-size: 0.8rem; font-weight: 700;
+      cursor: pointer; transition: all 0.2s; letter-spacing: 0.05em;
+    }
+    .btn-primary {
+      background: var(--accent); color: #fff;
+    }
+    .btn-primary:hover { background: #7b74ff; transform: translateY(-1px); box-shadow: 0 4px 20px rgba(108,99,255,0.4); }
+    .btn-primary:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
+    .btn-secondary {
+      background: var(--card); color: var(--text);
+      border: 1px solid var(--border);
+    }
+    .btn-secondary:hover { border-color: var(--accent); }
+
+    /* ── Spinner ── */
+    .spinner {
+      width: 20px; height: 20px; border-radius: 50%;
+      border: 2px solid rgba(255,255,255,0.2);
+      border-top-color: #fff;
+      animation: spin 0.7s linear infinite;
+      display: inline-block; vertical-align: middle; margin-right: 0.5rem;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ── Info panel ── */
+    .info-grid {
+      display: grid; grid-template-columns: repeat(3, 1fr);
+      gap: 1rem; margin: 2rem 0;
+    }
+    .info-card {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 10px; padding: 1.25rem;
+    }
+    .info-card h4 {
+      font-family: var(--mono); font-size: 0.65rem;
+      color: var(--accent); letter-spacing: 0.1em;
+      text-transform: uppercase; margin-bottom: 0.5rem;
+    }
+    .info-card p {
+      font-size: 0.85rem; color: var(--muted); line-height: 1.5;
+    }
+    .info-card .value {
+      font-family: var(--mono); font-size: 1.1rem;
+      color: var(--text); font-weight: 700;
+    }
+
+    /* ── Math block ── */
+    .math-block {
+      background: var(--surface); border-left: 3px solid var(--accent);
+      border-radius: 0 8px 8px 0;
+      padding: 1.25rem 1.5rem; margin: 1.5rem 0;
+      font-family: var(--mono); font-size: 0.78rem;
+      color: var(--muted); line-height: 1.8;
+    }
+    .math-block .highlight { color: var(--green); }
+
+    /* ── Samples ── */
+    .samples-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+      gap: 0.75rem;
+    }
+    .sample-img {
+      border-radius: 8px; overflow: hidden;
+      border: 1px solid var(--border); cursor: pointer;
+      transition: transform 0.15s, border-color 0.15s;
+    }
+    .sample-img:hover { transform: scale(1.03); border-color: var(--accent); }
+    .sample-img img { width: 100%; display: block; }
+
+    /* ── Alert ── */
+    .alert {
+      padding: 1rem 1.25rem; border-radius: 8px;
+      font-family: var(--mono); font-size: 0.78rem;
+      margin: 1rem 0; display: none;
+    }
+    .alert-error { background: rgba(255,101,132,0.1); border: 1px solid var(--accent2); color: var(--accent2); }
+    .alert-success { background: rgba(67,233,123,0.1); border: 1px solid var(--green); color: var(--green); }
+
+    /* ── Tabs ── */
+    .tabs { display: flex; gap: 0; border-bottom: 1px solid var(--border); margin-bottom: 1.5rem; }
+    .tab {
+      padding: 0.75rem 1.5rem; cursor: pointer;
+      font-family: var(--mono); font-size: 0.75rem;
+      color: var(--muted); border-bottom: 2px solid transparent;
+      transition: all 0.2s;
+    }
+    .tab.active { color: var(--text); border-bottom-color: var(--accent); }
+    .tab-content { display: none; }
+    .tab-content.active { display: block; }
+
+    footer {
+      position: relative; z-index: 5;
+      border-top: 1px solid var(--border);
+      padding: 1.5rem 3rem;
+      font-family: var(--mono); font-size: 0.65rem;
+      color: var(--muted);
+      display: flex; justify-content: space-between; align-items: center;
+    }
+    footer a { color: var(--accent); text-decoration: none; }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="logo-badge">cGAN</div>
+  <div>
+    <h1>Pix2Pix · Map↔Satellite</h1>
+    <p>Conditional Adversarial Image-to-Image Translation</p>
+  </div>
+  <div class="status-dot" id="statusDot" title="Checking model status..."></div>
+</header>
+
+<main>
+
+  <!-- ── Tabs ── -->
+  <div class="tabs">
+    <div class="tab active" onclick="switchTab('demo')">▶ Live Demo</div>
+    <div class="tab" onclick="switchTab('samples')">🖼 Samples</div>
+    <div class="tab" onclick="switchTab('about')">📐 Architecture</div>
+  </div>
+
+  <!-- ══ DEMO TAB ══ -->
+  <div class="tab-content active" id="tab-demo">
+
+    <div class="section-label">01 — Input Image</div>
+    <div class="upload-zone" id="dropZone">
+      <input type="file" id="fileInput" accept="image/*"/>
+      <div class="upload-icon">🗺️</div>
+      <h3>Drop a map image here</h3>
+      <p>PNG, JPG accepted · Will be resized to 256×256</p>
+    </div>
+
+    <div class="alert alert-error" id="errAlert"></div>
+    <div class="alert alert-success" id="okAlert"></div>
+
+    <div class="btn-row">
+      <button class="btn btn-primary" id="translateBtn" onclick="runInference()" disabled>
+        Translate →
+      </button>
+      <button class="btn btn-secondary" onclick="clearAll()">Clear</button>
+    </div>
+
+    <div class="section-label">02 — Result</div>
+    <div class="workflow-grid">
+      <div class="img-card" id="cardInput">
+        <div class="card-label">INPUT</div>
+        <div class="placeholder">Upload an image to begin</div>
+      </div>
+      <div class="arrow">→</div>
+      <div class="img-card" id="cardOutput">
+        <div class="card-label">GENERATED</div>
+        <div class="placeholder" id="outputPlaceholder">Result will appear here</div>
+      </div>
+      <div class="arrow">vs</div>
+      <div class="img-card" id="cardInfo">
+        <div class="card-label">INFO</div>
+        <div class="placeholder" id="infoPanel">
+          Upload an image and click<br>Translate to see the result.
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══ SAMPLES TAB ══ -->
+  <div class="tab-content" id="tab-samples">
+    <div class="section-label">Training Output Samples</div>
+    <p style="color:var(--muted); font-family:var(--mono); font-size:0.78rem; margin-bottom:1.5rem;">
+      Each row: Input Map → Generated Satellite → Ground Truth Satellite
+    </p>
+    <div class="samples-grid" id="samplesGrid">
+      <p style="color:var(--muted); font-family:var(--mono); font-size:0.78rem;">
+        Loading samples... (Run training first to generate outputs)
+      </p>
+    </div>
+  </div>
+
+  <!-- ══ ABOUT TAB ══ -->
+  <div class="tab-content" id="tab-about">
+    <div class="section-label">Model Architecture</div>
+
+    <div class="info-grid">
+      <div class="info-card">
+        <h4>Generator</h4>
+        <p class="value">U-Net</p>
+        <p>8-level encoder–decoder with skip connections. Input/output: 3×256×256.</p>
+      </div>
+      <div class="info-card">
+        <h4>Discriminator</h4>
+        <p class="value">PatchGAN 70×70</p>
+        <p>Classifies overlapping 70×70 patches as real/fake. Output: 30×30 map.</p>
+      </div>
+      <div class="info-card">
+        <h4>Dataset</h4>
+        <p class="value">pix2pix-maps</p>
+        <p>Paired map/satellite images. Kaggle: alincijov/pix2pix-maps.</p>
+      </div>
+    </div>
+
+    <div class="section-label">Objective Functions</div>
+    <div class="math-block">
+      <span class="highlight">// Conditional GAN objective (Isola et al. 2017, Eq. 4)</span><br><br>
+      L_cGAN(G, D) = <span class="highlight">𝔼[log D(x,y)]</span> + <span class="highlight">𝔼[log(1 − D(x, G(x,z)))]</span><br><br>
+      L_L1(G)      = <span class="highlight">𝔼[ ‖y − G(x,z)‖₁ ]</span><br><br>
+      G* = arg min_G  max_D  <span class="highlight">L_cGAN(G,D)</span> + λ · <span class="highlight">L_L1(G)</span><br><br>
+      where: λ = 100  (pixel accuracy weight)<br>
+             x = input map,  y = real satellite,  z = noise (dropout)
+    </div>
+
+    <div class="info-grid">
+      <div class="info-card">
+        <h4>Optimiser</h4>
+        <p class="value">Adam</p>
+        <p>β₁=0.5, β₂=0.999, lr=2×10⁻⁴ with linear decay after epoch 100.</p>
+      </div>
+      <div class="info-card">
+        <h4>Batch Size</h4>
+        <p class="value">1</p>
+        <p>As specified in the paper. Instance-level normalisation implicit in small batch.</p>
+      </div>
+      <div class="info-card">
+        <h4>Training</h4>
+        <p class="value">200 epochs</p>
+        <p>100 constant LR + 100 linear decay to zero.</p>
+      </div>
+    </div>
+
+    <div class="section-label">Reference Paper</div>
+    <div class="math-block">
+      Isola, P., Zhu, J.Y., Zhou, T., &amp; Efros, A.A. (2017).<br>
+      <span class="highlight">"Image-to-Image Translation with Conditional Adversarial Networks."</span><br>
+      CVPR 2017.<br><br>
+      OASIS reference: Sushko et al. (2021) — arXiv:2012.04781.<br>
+      Dataset: https://www.kaggle.com/datasets/alincijov/pix2pix-maps
+    </div>
+  </div>
+
+</main>
+
+<footer>
+  <span>Pix2Pix cGAN · Map↔Satellite Translation · Conditional GAN Variant</span>
+  <span>Dataset: <a href="https://www.kaggle.com/datasets/alincijov/pix2pix-maps" target="_blank">Kaggle/alincijov</a> · Ref: <a href="https://arxiv.org/abs/2012.04781" target="_blank">arXiv:2012.04781</a></span>
+</footer>
+
+<script>
+  // ── Tab switching ──────────────────────────────────────────────────────────
+  function switchTab(name) {
+    document.querySelectorAll('.tab').forEach((t, i) => {
+      t.classList.toggle('active', ['demo','samples','about'][i] === name);
+    });
+    document.querySelectorAll('.tab-content').forEach(c => {
+      c.classList.toggle('active', c.id === 'tab-' + name);
+    });
+    if (name === 'samples') loadSamples();
+  }
+
+  // ── Check model health ──────────────────────────────────────────────────────
+  async function checkHealth() {
+    try {
+      const r = await fetch('/health');
+      const d = await r.json();
+      const dot = document.getElementById('statusDot');
+      if (d.model_loaded) {
+        dot.style.background = '#43e97b';
+        dot.title = `Model loaded · ${d.device}`;
+      } else {
+        dot.style.background = '#ff6584';
+        dot.title = 'Model not loaded – run training first';
+      }
+    } catch (e) {
+      document.getElementById('statusDot').style.background = '#888';
+    }
+  }
+  checkHealth();
+
+  // ── File upload ──────────────────────────────────────────────────────────
+  let uploadedB64 = null;
+
+  const dropZone = document.getElementById('dropZone');
+  const fileInput = document.getElementById('fileInput');
+
+  dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('drag-over'); });
+  dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag-over'));
+  dropZone.addEventListener('drop', e => {
+    e.preventDefault(); dropZone.classList.remove('drag-over');
+    handleFile(e.dataTransfer.files[0]);
+  });
+  fileInput.addEventListener('change', e => handleFile(e.target.files[0]));
+
+  function handleFile(file) {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = ev => {
+      const b64 = ev.target.result.split(',')[1];
+      uploadedB64 = b64;
+
+      // Show preview
+      const cardInput = document.getElementById('cardInput');
+      cardInput.innerHTML = `
+        <div class="card-label">INPUT</div>
+        <img src="data:image/png;base64,${b64}" alt="input"/>
+      `;
+      document.getElementById('translateBtn').disabled = false;
+      showAlert('okAlert', `Image loaded: ${file.name}`);
+    };
+    reader.readAsDataURL(file);
+  }
+
+  // ── Inference ────────────────────────────────────────────────────────────
+  async function runInference() {
+    if (!uploadedB64) return;
+    const btn = document.getElementById('translateBtn');
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner"></span> Translating...';
+
+    hideAlerts();
+
+    try {
+      const res = await fetch('/predict', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({image_b64: uploadedB64})
+      });
+      const data = await res.json();
+
+      if (data.error) {
+        showAlert('errAlert', `Error: ${data.error}`);
+        return;
+      }
+
+      // Show result
+      document.getElementById('cardOutput').innerHTML = `
+        <div class="card-label">GENERATED</div>
+        <img src="data:image/png;base64,${data.result_b64}" alt="generated"/>
+      `;
+      document.getElementById('cardInfo').innerHTML = `
+        <div class="card-label">INFO</div>
+        <div style="padding:1rem; font-family:var(--mono); font-size:0.7rem; color:var(--muted); line-height:1.8;">
+          <div style="color:var(--green); margin-bottom:0.5rem;">✓ Translation complete</div>
+          Device: ${data.device}<br>
+          Size: 256×256<br>
+          Direction: Map → Sat<br>
+          Loss: cGAN + λL₁<br>
+          λ = 100
+        </div>
+      `;
+      showAlert('okAlert', 'Translation complete!');
+
+    } catch (err) {
+      showAlert('errAlert', `Network error: ${err.message}`);
+    } finally {
+      btn.disabled = false;
+      btn.innerHTML = 'Translate →';
+    }
+  }
+
+  function clearAll() {
+    uploadedB64 = null;
+    document.getElementById('cardInput').innerHTML  = '<div class="card-label">INPUT</div><div class="placeholder">Upload an image to begin</div>';
+    document.getElementById('cardOutput').innerHTML = '<div class="card-label">GENERATED</div><div class="placeholder">Result will appear here</div>';
+    document.getElementById('cardInfo').innerHTML   = '<div class="card-label">INFO</div><div class="placeholder">Upload an image and click<br>Translate to see the result.</div>';
+    document.getElementById('translateBtn').disabled = true;
+    hideAlerts();
+  }
+
+  // ── Samples ──────────────────────────────────────────────────────────────
+  async function loadSamples() {
+    try {
+      const r = await fetch('/samples');
+      const d = await r.json();
+      const grid = document.getElementById('samplesGrid');
+      if (!d.samples.length) {
+        grid.innerHTML = '<p style="color:var(--muted); font-family:var(--mono); font-size:0.78rem;">No samples yet. Run training to generate samples.</p>';
+        return;
+      }
+      grid.innerHTML = d.samples.map(s => `
+        <div class="sample-img" title="${s}">
+          <img src="/sample/${s}" alt="${s}" loading="lazy"/>
+        </div>
+      `).join('');
+    } catch(e) {}
+  }
+
+  // ── Alerts ──────────────────────────────────────────────────────────────
+  function showAlert(id, msg) {
+    const el = document.getElementById(id);
+    el.textContent = msg; el.style.display = 'block';
+    setTimeout(() => { el.style.display = 'none'; }, 4000);
+  }
+  function hideAlerts() {
+    ['errAlert','okAlert'].forEach(id => {
+      document.getElementById(id).style.display = 'none';
+    });
+  }
+</script>
+
+</body>
+</html>

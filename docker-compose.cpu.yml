@@ -1,0 +1,28 @@
+# docker-compose.cpu.yml
+# Use this on machines WITHOUT an NVIDIA GPU:
+#   docker compose -f docker-compose.yml -f docker-compose.cpu.yml run --rm trainer
+#   docker compose -f docker-compose.yml -f docker-compose.cpu.yml up web
+
+version: "3.9"
+services:
+  trainer:
+    deploy: {}   # removes GPU requirement
+    command: >
+      python src/train.py
+        --data_root /data/maps
+        --output_dir /outputs
+        --n_epochs 10
+        --n_epochs_decay 5
+        --batch_size 2
+        --lr 2e-4
+        --lambda_l1 100
+        --img_size 256
+        --save_every 5
+        --log_every 20
+        --num_val_samples 4
+
+  web:
+    deploy: {}   # removes GPU requirement
+
+  evaluate:
+    deploy: {}

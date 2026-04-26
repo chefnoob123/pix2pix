@@ -1,0 +1,39 @@
+# ── Web / inference container ──────────────────────────────────────────────
+FROM pytorch/pytorch:2.2.0-cuda12.1-cudnn8-runtime
+
+LABEL maintainer="pix2pix-maps"
+LABEL description="Pix2Pix cGAN web demo service"
+
+ENV PYTHONDONTWRITEBYTECODE=1
+ENV PYTHONUNBUFFERED=1
+ENV FLASK_ENV=production
+
+WORKDIR /app
+
+# System deps
+RUN apt-get update && apt-get install -y \
+    libglib2.0-0 libsm6 libxext6 libxrender-dev curl \
+    && rm -rf /var/lib/apt/lists/*
+
+# Python deps
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+RUN pip install --no-cache-dir flask gunicorn
+
+# Copy source and web files
+COPY src/ ./src/
+COPY web/ ./web/
+
+# Add src to Python path for Flask imports
+ENV PYTHONPATH="/app/src:${PYTHONPATH}"
+
+EXPOSE 5000
+
+# Run with gunicorn for production
+CMD ["gunicorn", \
+     "--chdir", "/app/web", \
+     "--workers", "1", \
+     "--threads", "2", \
+     "--timeout", "120", \
+     "--bind", "0.0.0.0:5000", \
+     "app:app"]

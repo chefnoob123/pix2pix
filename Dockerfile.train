@@ -1,0 +1,35 @@
+# ── Training container ─────────────────────────────────────────────────────
+FROM pytorch/pytorch:2.2.0-cuda12.1-cudnn8-runtime
+
+LABEL maintainer="pix2pix-maps"
+LABEL description="Pix2Pix cGAN training service"
+
+ENV PYTHONDONTWRITEBYTECODE=1
+ENV PYTHONUNBUFFERED=1
+
+WORKDIR /app
+
+# System deps
+RUN apt-get update && apt-get install -y \
+    git curl libglib2.0-0 libsm6 libxext6 libxrender-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+# Python deps
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+
+# Copy source
+COPY src/ ./src/
+
+# Default command: run training
+CMD ["python", "src/train.py", \
+     "--data_root", "/data/maps", \
+     "--output_dir", "/outputs", \
+     "--n_epochs", "100", \
+     "--n_epochs_decay", "100", \
+     "--batch_size", "1", \
+     "--lr", "2e-4", \
+     "--lambda_l1", "100", \
+     "--img_size", "256", \
+     "--save_every", "10", \
+     "--log_every", "50"]

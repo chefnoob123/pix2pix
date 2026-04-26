@@ -1,0 +1,10 @@
+data/
+outputs/
+__pycache__/
+*.pyc
+*.pth
+*.zip
+.git/
+*.DS_Store
+notebooks/
+report/

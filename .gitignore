@@ -1,0 +1,8 @@
+data/
+outputs/
+__pycache__/
+*.pyc
+*.pth
+*.zip
+.env
+*.DS_Store
